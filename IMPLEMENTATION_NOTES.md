@@ -1,5 +1,13 @@
 # Реализация задания 1 и ручной запуск
 
+## Реализация задания 2 — этап 1
+
+- В `compose.yaml` добавлен отдельный сервис `dwh_clickhouse` на образе ClickHouse. Он подключён к сети `data_stack`, хранит данные в собственных Docker volumes и имеет healthcheck.
+- Порты хоста для DWH ClickHouse: HTTP `8124` и native `9001`; порты исходного ClickHouse (`8123` и `9000`) не менялись. Внутри Compose к DWH следует подключаться по имени `dwh_clickhouse` и внутреннему порту `8123`.
+- Учётные данные настраиваются переменными `DWH_CLICKHOUSE_USER` и `DWH_CLICKHOUSE_PASSWORD`; по умолчанию используются `default` и `practice` для локального учебного окружения.
+- Проверка конфигурации: `docker compose -f compose.yaml config --services` успешно выводит все шесть сервисов, включая `dwh_clickhouse`.
+- Схемы `raw_layer`, `stage_layer` и `data_marts` и загрузка данных в рамках этого этапа ещё не добавлены.
+
 Этот документ фиксирует, что изменилось относительно исходного состояния репозитория (`2059527`), и как сейчас запустить проект вручную.
 
 ## Что изменилось относительно исходного репозитория
@@ -59,7 +67,7 @@ docker compose -f compose.yaml up -d --wait
 1. Установи и запусти Docker Desktop, дождись статуса **Engine running**.
 2. Подготовь Python-окружение по шагам выше: контейнеры запускают базы данных, а скрипт загрузки запускается на компьютере.
 3. Открой в Docker Desktop раздел **Containers** и выбери **Open Compose file** или **Add** → **Local**. Укажи `compose.yaml` из корня репозитория. Если такой пункт в твоей версии отсутствует, открой терминал в папке проекта и выполни `docker compose -f compose.yaml up -d --wait` — запущенная Compose-группа появится в Docker Desktop.
-4. Убедись, что все пять сервисов (`postgres_main`, `postgres_ml`, `clickhouse`, `mongodb`, `redis`) запущены и прошли healthcheck.
+4. Убедись, что все шесть сервисов (`postgres_main`, `postgres_ml`, `clickhouse`, `dwh_clickhouse`, `mongodb`, `redis`) запущены и прошли healthcheck.
 5. В терминале проекта запусти загрузчик: `make run` (после `make init`) либо команды ручного запуска выше. Docker Desktop сам по себе не выполняет загрузку данных: Python-скрипт обращается к опубликованным портам баз на компьютере.
 
 Чтобы остановить базы, выбери Compose-группу в Docker Desktop и нажми **Stop**, либо выполни `docker compose -f compose.yaml down` в терминале.

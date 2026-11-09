@@ -62,6 +62,31 @@ services:
       timeout: 5s
       retries: 12
 
+  dwh_clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: dwh_clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: ${DWH_CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${DWH_CLICKHOUSE_PASSWORD:-practice}
+    ports:
+      - "8124:8123"
+      - "9001:9000"
+    volumes:
+      - dwh_clickhouse_data:/var/lib/clickhouse
+      - dwh_clickhouse_logs:/var/log/clickhouse-server
+    networks:
+      - data_stack
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "clickhouse-client --user \"$${CLICKHOUSE_USER}\" --password \"$${CLICKHOUSE_PASSWORD}\" --query 'SELECT 1'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   mongodb:
     image: mongo:8
     container_name: mongodb
@@ -122,5 +147,7 @@ volumes:
   postgres_ml_data:
   clickhouse_data:
   clickhouse_logs:
+  dwh_clickhouse_data:
+  dwh_clickhouse_logs:
   mongodb_data:
   redis_data:
