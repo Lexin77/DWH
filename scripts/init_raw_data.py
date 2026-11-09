@@ -34,9 +34,13 @@ from src.data_handlers.mongodb_handler import MongoHandler
 from src.data_handlers.pg_handler import PostgresHandler
 from src.data_handlers.redis_handler import RedisHandler
 
-UNIQUE_USERS_NUM = int(os.getenv("UNIQUE_USERS_NUM", "1000000"))
-UNIQUE_SHOPS_NUM = int(os.getenv("UNIQUE_SHOPS_NUM", "30000"))
-NUM_UNIQUE_INTERACTIONS = int(os.getenv("NUM_UNIQUE_INTERACTIONS", "100000000"))
+# Умеренные объёмы для локального запуска
+UNIQUE_USERS_NUM = 1_000
+UNIQUE_SHOPS_NUM = 20
+NUM_UNIQUE_INTERACTIONS = 10_000
+
+# Исходные полные объёмы: 1_000_000 пользователей, 30_000 магазинов,
+# 100_000_000 интеракций.
 
 TABLE_NAMES = {
     "pg_main": ("products", "shops", "users"),
