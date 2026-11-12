@@ -47,26 +47,25 @@ class SparkHandler:
         self,
         *,
         url: str,
-        statement: str,
+        sql: str,
+        driver: str,
         properties: Mapping[str, str],
     ) -> None:
         """Execute DDL/maintenance SQL, such as TRUNCATE, through Spark's JVM."""
         jvm = self.spark.sparkContext._jvm
+        jvm.java.lang.Class.forName(driver)
         java_properties = jvm.java.util.Properties()
-        driver = properties.get("driver")
-        if driver:
-            jvm.java.lang.Class.forName(driver)
         for key, value in properties.items():
             java_properties.setProperty(key, value)
 
         connection = jvm.java.sql.DriverManager.getConnection(url, java_properties)
-        jdbc_statement: Any = None
         try:
             jdbc_statement = connection.createStatement()
-            jdbc_statement.execute(statement)
-        finally:
-            if jdbc_statement is not None:
+            try:
+                jdbc_statement.execute(sql)
+            finally:
                 jdbc_statement.close()
+        finally:
             connection.close()
 
     def close(self) -> None:
