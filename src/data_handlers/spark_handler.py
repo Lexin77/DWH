@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any, Self
 
 from pyspark.sql import DataFrame, SparkSession
@@ -15,31 +15,14 @@ DEFAULT_SPARK_PACKAGES = (
 class SparkHandler:
     """Small wrapper around Spark Data Sources used by the project."""
 
-    def __init__(
-        self,
-        app_name: str = "dwh-loader",
-        master: str = "local[*]",
-        packages: Sequence[str] | None = None,
-        configs: Mapping[str, str] | None = None,
-        spark: SparkSession | None = None,
-    ) -> None:
-        self._owns_spark = spark is None
-        if spark is not None:
-            self.spark = spark
-            return
-
-        builder = (
-            SparkSession.builder.master(master)
-            .appName(app_name)
+    def __init__(self) -> None:
+        self.spark = (
+            SparkSession.builder.master("local[*]")
+            .appName("dwh-loader")
             .config("spark.sql.session.timeZone", "UTC")
+            .config("spark.jars.packages", ",".join(DEFAULT_SPARK_PACKAGES))
+            .getOrCreate()
         )
-        resolved_packages = DEFAULT_SPARK_PACKAGES if packages is None else packages
-        builder = builder.config(
-            "spark.jars.packages", ",".join(resolved_packages)
-        )
-        for key, value in (configs or {}).items():
-            builder = builder.config(key, value)
-        self.spark = builder.getOrCreate()
 
     def read(
         self,
@@ -87,8 +70,7 @@ class SparkHandler:
             connection.close()
 
     def close(self) -> None:
-        if self._owns_spark:
-            self.spark.stop()
+        self.spark.stop()
 
     def __enter__(self) -> Self:
         return self
