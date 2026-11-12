@@ -96,24 +96,19 @@ class SparkHandler:
         url: str,
         table: str,
         properties: Mapping[str, str],
-        mode: str = "append",
         options: Mapping[str, str] | None = None,
     ) -> None:
         """Write a DataFrame through Spark JDBC.
 
-        ``append`` is the safe default for ClickHouse tables. For a full
-        refresh, explicitly truncate the destination first with
-        :meth:`execute_jdbc`, then append the new DataFrame.
+        Writes always append. For a full refresh, explicitly truncate the
+        destination first with :meth:`execute_jdbc`, then append the DataFrame.
         """
-        if mode not in {"append", "overwrite", "error", "ignore"}:
-            raise ValueError("mode must be append, overwrite, error, or ignore")
-
         writer = (
             dataframe.write.format("jdbc")
             .option("url", url)
             .option("dbtable", table)
             .options(**dict(properties))
-            .mode(mode)
+            .mode("append")
         )
         if options:
             writer = writer.options(**dict(options))
@@ -193,18 +188,6 @@ class SparkHandler:
             reader = reader.option("schema", schema)
         if options:
             reader = reader.options(**dict(options))
-        return reader.load()
-
-    def read_format(
-        self,
-        provider: str,
-        options: Mapping[str, str],
-        schema: Any | None = None,
-    ) -> DataFrame:
-        """Read through any Spark Data Source connector already on the classpath."""
-        reader = self.spark.read.format(provider).options(**dict(options))
-        if schema is not None:
-            reader = reader.schema(schema)
         return reader.load()
 
     def close(self) -> None:

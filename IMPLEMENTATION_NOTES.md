@@ -14,7 +14,7 @@
 - PySpark `4.3.0` установлен в локальное виртуальное окружение `.venv`; версия проверена импортом пакета.
 - Для локального запуска PySpark нужен Java 17 или новее; в окружении проекта обнаружена Java 27.
 - Пользователь подтвердил, что схемы `raw_layer`, `stage_layer` и `data_marts` уже созданы в DWH ClickHouse.
-- В `src/data_handlers/spark_handler.py` добавлен `SparkHandler`: локальный `SparkSession`, чтение и запись JDBC DataFrame, выполнение DDL/maintenance SQL через JDBC JVM Spark, чтение MongoDB коллекций и Redis HASH через Spark Data Sources.
+- В `src/data_handlers/spark_handler.py` добавлен `SparkHandler`: локальный `SparkSession`, чтение и append-запись JDBC DataFrame, выполнение DDL/maintenance SQL через JDBC JVM Spark, чтение MongoDB коллекций и Redis HASH через Spark Data Sources. Полная перезагрузка выполняется отдельным `TRUNCATE`, затем `append`.
 - В настройках Spark по умолчанию подключаются PostgreSQL JDBC, ClickHouse JDBC и MongoDB Spark Connector JAR-файлы. Список Maven-пакетов можно переопределить при создании хендлера либо передать локальные JAR через `spark.jars` в `configs`.
 - Redis Spark Connector не включён в список пакетов по умолчанию: его опубликованный пример привязан к Spark 3.5.4, а в проекте установлен PySpark 4.3.0. Метод `read_redis_hashes()` готов, но совместимый JAR нужно выбрать до запуска чтения Redis.
 - Маппинг и перенос 13 таблиц в `raw_layer`, включая TRUNCATE и инкрементальные watermark-ы, ещё не реализованы.
