@@ -34,10 +34,9 @@ class SparkHandler:
             .config("spark.sql.session.timeZone", "UTC")
         )
         resolved_packages = DEFAULT_SPARK_PACKAGES if packages is None else packages
-        if resolved_packages:
-            builder = builder.config(
-                "spark.jars.packages", ",".join(resolved_packages)
-            )
+        builder = builder.config(
+            "spark.jars.packages", ",".join(resolved_packages)
+        )
         for key, value in (configs or {}).items():
             builder = builder.config(key, value)
         self.spark = builder.getOrCreate()
