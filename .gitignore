@@ -13,6 +13,7 @@ wheels/
 
 .env
 .vscode/
+jdk-17.0.21+9/
 
 # Local database volumes
 /data/postgres_main_data/

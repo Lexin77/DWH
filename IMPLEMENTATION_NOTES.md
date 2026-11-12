@@ -10,14 +10,16 @@
 
 ## Реализация задания 2 — этап 3: PySpark
 
-- Добавлена зависимость `pyspark>=4.3.0` в `requirements.txt` и `pyproject.toml`.
-- PySpark `4.3.0` установлен в локальное виртуальное окружение `.venv`; версия проверена импортом пакета.
-- Для локального запуска PySpark нужен Java 17 или новее; в окружении проекта обнаружена Java 27.
+- PySpark закреплён на `3.5.4` в `requirements.txt` и `pyproject.toml`. Локально установлена Eclipse Temurin Java `17.0.21+9` в `jdk-17.0.21+9/`; системная Java 27 не менялась, JDK каталог исключён из Git.
+- Для повторяемой обработки `DateTime64` JVM Spark запускается с `-Duser.timezone=UTC`, а Spark SQL session также использует UTC. Без JVM-настройки ClickHouse JDBC сдвигал даты на часовой пояс машины (`Asia/Yekaterinburg`), что приводило к повторной дозагрузке последних строк.
 - Пользователь подтвердил, что схемы `raw_layer`, `stage_layer` и `data_marts` уже созданы в DWH ClickHouse.
-- В `src/data_handlers/spark_handler.py` добавлен компактный `SparkHandler` без настраиваемых полей конструктора: он создаёт локальный `SparkSession` с UTC и стандартными JAR-пакетами, предоставляет общие методы чтения и append-записи через Spark Data Sources и выполняет DDL/maintenance SQL через JDBC JVM Spark. В `execute_jdbc()` JDBC-драйвер обязателен, а Statement и Connection закрываются вложенными `finally`. Полная перезагрузка выполняется отдельным `TRUNCATE`, затем `append`.
-- При создании SparkSession в `spark.jars.packages` передаётся список Maven-пакетов: по умолчанию это PostgreSQL JDBC, ClickHouse JDBC и MongoDB Spark Connector JAR-файлы; список можно заменить параметром `packages`, локальные JAR — передать через `spark.jars` в `configs`.
-- Redis Spark Connector не включён в список пакетов по умолчанию: его опубликованный пример привязан к Spark 3.5.4, а в проекте установлен PySpark 4.3.0. Метод `read_redis_hashes()` готов, но совместимый JAR нужно выбрать до запуска чтения Redis.
-- Маппинг и перенос 13 таблиц в `raw_layer`, включая TRUNCATE и инкрементальные watermark-ы, ещё не реализованы.
+- В `src/data_handlers/spark_handler.py` добавлен компактный `SparkHandler` без настраиваемых полей конструктора: он создаёт локальный `SparkSession` с UTC, задаёт Python worker тем же интерпретатором, что и driver, и добавляет стандартные JAR-пакеты. Он предоставляет общие методы `read()` и append-записи `write()` через Spark Data Sources и выполняет DDL/maintenance SQL через `execute_jdbc()` на JVM Spark. JDBC-драйвер обязателен, а Statement и Connection закрываются вложенными `finally`. Полная перезагрузка выполняется отдельным `TRUNCATE`, затем `append`.
+- При создании SparkSession в `spark.jars.packages` передаётся PostgreSQL JDBC, ClickHouse JDBC All, MongoDB Spark Connector и `com.redislabs:spark-redis_2.12:3.1.0`. Для ClickHouse используется артефакт `com.clickhouse:clickhouse-jdbc-all:0.11.1`, который включает драйвер и его зависимости.
+- Новый Redis Connector `com.redis:redis-spark-connector:0.10.0` на PySpark 4.3 падал с `NoSuchMethodError`, а на Spark 3.5 не включал имя Redis HASH-ключа в DataFrame. Вместо него используется DataFrame API `com.redislabs:spark-redis_2.12:3.1.0`: он успешно проверен на PySpark 3.5.4 и переносит суффикс ключа в `user_id`.
+- MongoDB Spark Connector переключён на совместимый с Spark 3.5 артефакт Scala 2.12 `org.mongodb.spark:mongo-spark-connector_2.12:10.7.0`.
+- Добавлен `scripts/load_raw_layer.py` и команда `make load-raw`: сценарий переносит все 13 наборов — 10 SQL-таблиц через Spark JDBC, MongoDB-коллекцию через MongoDB Spark Connector и два Redis HASH-набора через Redis Spark Connector. Истории в SQL и MongoDB дозагружаются по времени, справочники/прогнозы и Redis-наборы очищаются перед полной загрузкой.
+- Настройки всех 13 таблиц собраны в `TABLES`; общий цикл по конфигурации выполняет подготовку таблицы, чтение источника, очистку или watermark и запись в DWH. `CREATE TABLE IF NOT EXISTS` нужен для первого запуска: перед загрузкой база `raw_layer` была пустой.
+- Полная загрузка выполнена дважды. После исправления UTC все 13 таблиц содержат ожидаемые строки; повторный запуск оставил counts неизменными. Максимальные даты и уникальные ключи исторических таблиц проверены сравнением источников и DWH.
 
 Этот документ фиксирует, что изменилось относительно исходного состояния репозитория (`2059527`), и как сейчас запустить проект вручную.
 
