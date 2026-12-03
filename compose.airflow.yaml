@@ -1,0 +1,17 @@
+services:
+  airflow:
+    image: apache/airflow:3.3.1
+    command: ["standalone"]
+    environment:
+      AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__PARALLELISM: "2"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - airflow_data:/opt/airflow
+    networks:
+      - data_stack
+
+volumes:
+  airflow_data:

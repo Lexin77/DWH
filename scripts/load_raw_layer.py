@@ -111,7 +111,7 @@ def load_raw_layer() -> None:
             else:
                 value_column = source_table
                 source = handler.read(
-                    "redis",
+                    "org.apache.spark.sql.redis",
                     {"host": os.getenv("REDIS_HOST", "localhost"),
                      "port": os.getenv("REDIS_PORT", "6379"),
                      "auth": os.getenv("REDIS_PASSWORD", "practice"),

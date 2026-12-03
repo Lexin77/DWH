@@ -1,5 +1,85 @@
 # Реализация задания 1 и ручной запуск
 
+## Задание 3 — Airflow, 19 ноября 2026
+
+- Добавлен `compose.airflow.yaml`. Сервис `airflow` использует `apache/airflow:3.3.1` и команду `standalone`, сеть `data_stack`, порт `127.0.0.1:8080` и том `airflow_data:/opt/airflow`. Включён `SimpleAuthManager`, учебные DAG отключены, параллелизм ограничен двумя задачами.
+- В существующий контейнер `dwh-airflow-1` вручную установлены OpenJDK `17.0.21` и `procps`. Через уже доступный `uv` создано окружение `/home/airflow/spark-venv` с Python `3.12.13`, PySpark `3.5.4` и Py4J `0.10.9.7`. Сам Airflow использует свой Python `3.13`.
+- Для установки PySpark использован локальный wheel из кэша. Кэш коннекторов Spark скопирован из локальной `.ivy2` в `/home/airflow/.ivy2`. Проверены вычисление с Python workers и загрузка классов PostgreSQL, ClickHouse, MongoDB и Redis через `SparkHandler`.
+- Добавлен `dags/load_raw_layer.py`. DAG `load_raw_layer` вызывает существующий загрузчик командой `uv run --no-project --env-file .env.airflow /home/airflow/spark-venv/bin/python -m scripts.load_raw_layer` из `/home/airflow/project` через `BashOperator`. `PYTHONPATH` указывает на эту папку, `SPARK_LOCAL_IP` задан как `127.0.0.1`.
+- В `scripts/load_raw_layer.py` имя Spark Data Source для Redis заменено с `redis` на `org.apache.spark.sql.redis`. С установленным коннектором `com.redislabs:spark-redis_2.12:3.1.0` короткое имя вызывало `AnalysisException`; используется полный класс провайдера существующего коннектора.
+- Расписание выбрано `0 3 * * *`, то есть ежедневно в 03:00 по `Asia/Yekaterinburg`. Заданы `catchup=False`, один активный запуск, одна повторная попытка через пять минут и ограничение времени задачи двумя часами. Применяются стандартные настройки BashOperator — код завершения 99 означает пропуск, остальные ненулевые коды означают ошибку. Последняя строка стандартного вывода сохраняется в XCom.
+- В Airflow созданы шесть Connections по настройкам работающих контейнеров. При сокращении DAG текущие поля Connections перенесены в `/home/airflow/project/.env.airflow`. Этот файл читает `uv run`, пароли в код DAG не записываются. Дальнейшие настройки загрузчика нужно менять в `.env.airflow`; изменения Connections автоматически в этот файл не переносятся. Тип Connections — `generic`, поскольку загрузчик работает через собственные Spark-коннекторы.
+
+| Connection ID | Host | Port | Schema |
+|---|---|---:|---|
+| `postgres_main` | `postgres_main` | 5432 | база исходного PostgreSQL main |
+| `postgres_ml` | `postgres_ml` | 5432 | база исходного PostgreSQL ML |
+| `clickhouse` | `clickhouse` | 8123 | `default` |
+| `dwh_clickhouse` | `host.docker.internal` | 8124 | `default` |
+| `mongodb` | `mongodb` | 27017 | `shop` |
+| `redis` | `redis` | 6379 | пусто |
+
+Первый запуск выявил ошибку JDBC ClickHouse при разборе имени `dwh_clickhouse` с подчёркиванием — драйвер формировал порт `8123:8123`. Для текущего Docker Desktop Connection DWH переключён на `host.docker.internal:8124`, опубликованный порт того же контейнера. Это подключение требует доступности имени `host.docker.internal` в среде запуска. Ошибка описана также в [ClickHouse/clickhouse-java #2792](https://github.com/ClickHouse/clickhouse-java/issues/2792).
+
+### Сокращение DAG по примеру
+
+Файл `dags/load_raw_layer.py` сокращён до 24 строк. По просьбе пользователя удалены явные параметры `skip_on_exit_code` и `do_xcom_push`, используются значения по умолчанию BashOperator. Большой блок `env` заменён чтением файла `.env.airflow` через уже установленный `uv`. Файл создан только внутри контейнера с правами `0600`; локальный `.env` проекта не используется для контейнерных подключений. Сохранены часовой пояс и расписание, ограничение одного активного запуска, повторная попытка и таймаут задачи. Команда использует установленный Python из `spark-venv`. Проверено точное совпадение загруженных переменных с прежними настройками DAG. Проверочный запуск `manual__compact_dag_verification` завершился со статусом `success`. После него все 13 таблиц повторно сравнены с источниками, исторические ключи и максимальные даты совпали, содержимое Redis-наборов совпало полностью. Проверки Ruff для DAG и `git diff --check` проходят.
+
+### Обновление кода в текущем контейнере
+
+Папки `scripts` и `src` скопированы в `/home/airflow/project`, DAG — в `/opt/airflow/dags`. После изменения файлов в репозитории копию в контейнере следует обновлять из корня проекта.
+
+```sh
+docker cp scripts dwh-airflow-1:/home/airflow/project/
+docker cp src dwh-airflow-1:/home/airflow/project/
+docker cp dags/load_raw_layer.py dwh-airflow-1:/opt/airflow/dags/load_raw_layer.py
+```
+
+При необходимости немедленно перечитать DAG можно выполнить следующую команду.
+
+```sh
+docker exec dwh-airflow-1 airflow dags reserialize
+```
+
+### Запуск и просмотр результата
+
+```sh
+docker compose -f compose.yaml -f compose.airflow.yaml up -d airflow
+docker exec dwh-airflow-1 airflow dags unpause load_raw_layer
+docker exec dwh-airflow-1 airflow dags trigger load_raw_layer
+docker exec dwh-airflow-1 airflow dags list-runs load_raw_layer
+```
+
+Веб-интерфейс доступен по `http://localhost:8080`, логин `admin`. Пароль хранится внутри контейнера в `/opt/airflow/simple_auth_manager_passwords.json.generated`. В интерфейсе нужно открыть DAG `load_raw_layer`, выбрать запуск и задачу `load_raw_layer`, затем открыть её логи. Connections доступны в административных настройках.
+
+Установки Java и Python-окружение, кэш коннекторов, файл `.env.airflow` и копия проекта в `/home/airflow` сохраняются при обычном перезапуске контейнера. При его пересоздании их потребуется восстановить. DAG, служебная база Airflow, Connections и логи находятся в томе `airflow_data`, который переживает пересоздание контейнера. Удаление этого тома удалит и эти данные.
+
+### Проверка загрузки через Airflow
+
+Перед запуском DAG количества строк всех 13 таблиц совпали с источниками. Для исторических ClickHouse-таблиц проверены количество уникальных ключей и максимальное время, для MongoDB — количество строк, уникальные ключи в DWH и максимальное время. Содержимое обоих Redis-наборов сравнено полностью.
+
+После включения расписания Airflow создал первый scheduled-запуск за ближайшее прошедшее время, а ручной проверочный запуск поставил в очередь. Во время проверки исправлены адрес DWH для JDBC и имя Redis Data Source. После исправлений остановившиеся задачи отправлены на повторное выполнение.
+
+Оба запуска `scheduled__2026-11-18T22:00:00+00:00` и `manual__verification_1` завершились со статусом `success`. Итоговое сравнение с источниками прошло для всех 13 таблиц. Снимки до запусков и после них совпали по количествам строк, историческим ключам и максимальным датам. Повторная загрузка исторических записей не обнаружена. Ошибок импорта DAG нет, расписание включено. На момент проверки следующий автоматический запуск назначен на 20 ноября 2026 в 03:00 по Екатеринбургу (`2026-11-19 22:00 UTC`).
+
+| Таблица `raw_layer` | Строк после двух успешных запусков |
+|---|---:|
+| `products` | 1 000 |
+| `shops` | 20 |
+| `users` | 1 000 |
+| `shops_daily_completed_orders_predict` | 106 560 |
+| `shops_daily_all_orders_predict` | 106 560 |
+| `daily_revenue_predict` | 7 332 |
+| `interactions` | 10 000 |
+| `orders_history` | 1 838 |
+| `products_price_history` | 52 814 |
+| `delivery_price_history` | 953 |
+| `competitors_products_price_history` | 984 000 |
+| `users_cities` | 1 000 |
+| `users_clusters` | 1 000 |
+
+Проверка `ruff check dags/load_raw_layer.py` проходит. Для `scripts/load_raw_layer.py` линтер сообщает четыре замечания `ISC004` на строках с составными SQL-схемами. Сравнение с версией из `HEAD` подтвердило, что все четыре замечания существовали до текущего изменения.
+
 ## Реализация задания 2 — этап 1
 
 - В `compose.yaml` добавлен отдельный сервис `dwh_clickhouse` на образе ClickHouse. Он подключён к сети `data_stack`, хранит данные в собственных Docker volumes и имеет healthcheck.
